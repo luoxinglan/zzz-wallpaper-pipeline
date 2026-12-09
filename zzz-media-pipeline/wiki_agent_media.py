@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
-"""更新代理人媒体: wiki channel 43 agents -> map_desc tab classification.
+"""更新代理人媒体: wiki channel 43 -> map_desc tab classification.
 
 Usage: python wiki_agent_media.py dry|download  (default dry — review first!)
-Collected (established 2026-10 rules):
-  时装展示N            -> 绝区零壁纸收录\\New Eridan 时尚\\{角色}-{tab}.ext
-  时装名标签 (媒介物料/角色展示 里不含通用动作词的标签, 如 从周一到周五)
-                       -> 绝区零壁纸收录\\New Eridan 时尚\\{角色}-{标签}.ext
+Collected (2026-12-09 用户分类定案):
+  时装展示N + 「时装」类词条(时装[...]上线公告/法厄同时装等, 标题含「时装」)
+                       -> 绝区零壁纸收录\\时装展示壁纸合集\\{prefix}-{tab}.ext
+  具名皮肤 tab (角色展示组具名标签, 有皮肤非原皮的立绘, 如 暖霞拾光)
+                       -> 绝区零壁纸收录\\角色立绘合集\\{角色}-{标签}.ext
   未归档影像N          -> 绝区零\\未归档影像\\{角色}-未归档影像N.ext
   采访手记N            -> 绝区零\\采访手记\\{角色}-采访手记N.ext
 Skipped: 技能/强化/动画/卡片/机制/影画展示(mindscapes_fill 管线)/默认标题/攻略…
+  以及「媒体物料」组全部(PV/活动/公告 art 永不收) + is_promo_art 交叉防线
+  (手办/新品情报/潜能激发/动画短片类新闻或视频同名 → 宣传 art)。
 系列边界(2026-10 确认): 采访手记官方到雨果篇为止、未归档影像 20 角色已全覆盖,
 勿再主动排查缺口。
 """
@@ -22,6 +25,7 @@ from hoyo_common import (ROOT_ZZZ, direct_session, dl, ext_of, fetch_page,
                          fetch_tree, mapdesc_items, sanitize)
 
 FASHION_DIR = os.path.join(ROOT_ZZZ, "绝区零壁纸收录", "时装展示壁纸合集")  # 2026-11-29 拆分: 词条1990镜像留 New Eridan 时尚, 时装系列移此
+PORTRAIT_DIR = os.path.join(ROOT_ZZZ, "绝区零壁纸收录", "角色立绘合集")  # 2026-12-09 用户分类: 具名皮肤立绘 ≠ 时装展示, 单独归档
 UNARC_DIR = os.path.join(ROOT_ZZZ, "未归档影像")
 NOTES_DIR = os.path.join(ROOT_ZZZ, "采访手记")
 
@@ -76,8 +80,16 @@ def name_prefix(title):
     return p
 
 
-def classify(grp, tab):
-    """tab -> (dest_dir, filename_stem_without_ext) or None to skip."""
+def classify(grp, tab, entry_is_fashion=False):
+    """tab -> (kind, filename_stem_without_ext) or None to skip.
+
+    2026-12-09 用户分类定案:
+      fashion  时装 = 时装展示N 系列 + 词条标题含「时装」的上线公告词条图
+               -> 绝区零壁纸收录\\时装展示壁纸合集\\
+      portrait 角色立绘 = 代理人词条「角色展示」组的具名皮肤 tab（有皮肤非原皮、
+               但不是时装展示） -> 绝区零壁纸收录\\角色立绘合集\\
+    其余: 未归档影像N / 采访手记N 照旧; PV/活动/公告 art 挂「媒体物料」组永不收。
+    """
     tab = (tab or "").strip()
     if not tab:
         return None
@@ -90,24 +102,32 @@ def classify(grp, tab):
     m = re.fullmatch(r"时装展示(\d+)", tab)
     if m:
         return "fashion", tab
-    if grp == "角色展示" and tab not in EXACT_SKIP \
-            and not GENERIC_RE.search(tab) and not re.fullmatch(r"影画展示\d+", tab) \
-            and not is_promo_art(tab):
-        return "fashion", tab  # named costume label
+    named_ok = (tab not in EXACT_SKIP and not GENERIC_RE.search(tab)
+                and not re.fullmatch(r"影画展示\d+", tab))
+    if not named_ok:
+        return None
+    if entry_is_fashion:
+        # 「时装」类词条（时装[...]即将上线/现已上线、铃哲夏日时装、法厄同时装等）:
+        # 词条内全部具名图都算时装公告
+        return "fashion", tab
+    if grp == "角色展示" and not is_promo_art(tab):
+        return "portrait", tab  # 具名皮肤立绘
     return None
 
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "dry"
     S = direct_session()
-    dirs = {"fashion": FASHION_DIR, "unarc": UNARC_DIR, "notes": NOTES_DIR}
-    counts = {"fashion": 0, "unarc": 0, "notes": 0}
+    dirs = {"fashion": FASHION_DIR, "portrait": PORTRAIT_DIR,
+            "unarc": UNARC_DIR, "notes": NOTES_DIR}
+    counts = {"fashion": 0, "portrait": 0, "unarc": 0, "notes": 0}
     n_new = 0
     for pid, title in fetch_tree(S, 43):
         page = fetch_page(S, pid)
         prefix = name_prefix(title)
+        entry_is_fashion = "时装" in (title or "")
         for grp, tab, url in mapdesc_items(page):
-            c = classify(grp, tab)
+            c = classify(grp, tab, entry_is_fashion)
             if not c:
                 continue
             kind, stem = c
@@ -121,8 +141,9 @@ def main():
                 dl(S, url, dest)
                 time.sleep(0.15)
             n_new += 1
-    print(f"汇总 fashion={counts['fashion']} unarc={counts['unarc']} "
-          f"notes={counts['notes']}，新增 {n_new if mode == 'download' else 0}（dry 未下载）")
+    print(f"汇总 fashion={counts['fashion']} portrait={counts['portrait']} "
+          f"unarc={counts['unarc']} notes={counts['notes']}，"
+          f"新增 {n_new if mode == 'download' else 0}（dry 未下载）")
 
 
 if __name__ == "__main__":
