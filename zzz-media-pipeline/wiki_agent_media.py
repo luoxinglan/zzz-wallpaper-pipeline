@@ -31,6 +31,42 @@ GENERIC_RE = re.compile(
 EXACT_SKIP = {"普攻", "闪避", "支援技", "特殊技", "终结技", "核心技", "连携技", "总计",
               "普通攻击强化", "闪避强化", "核心技强化"}
 
+# 2026-12-09 用户质询后收紧: 具名 tab 规则只认「角色展示」组（wiki 现行组名;
+# 旧代码写的是「媒介物料」早已失配，PV/活动/公告 art 全挂在「媒体物料」组，天然不收）。
+# 另加交叉防线: 具名 tab 若命中 手办/新品情报/潜能激发/动画短片 类新闻，或与视频
+# 库文件同名 → 是宣传 art 非时装，跳过（2026-12-09 误收事故: 简杜-惊魂午夜/
+# 安比-银锋解放/雨果-今夜·银月狩约/凯撒-油塘月色，已清）。
+PROMO_RE = re.compile(r"(手办|新品情报|潜能激发|动画短片)")
+_FASHION_DIRS_HINT = os.path.join(ROOT_ZZZ, "新闻海报")
+_VIDEO_DIR_HINT = os.path.join(ROOT_ZZZ, "视频")
+_news_stems_cache = None
+_video_names_cache = None
+
+
+def _load_crossref():
+    global _news_stems_cache, _video_names_cache
+    if _news_stems_cache is None:
+        _news_stems_cache = set()
+        for sub in ("新闻", "公告", "活动"):
+            d = os.path.join(_FASHION_DIRS_HINT, sub)
+            if os.path.isdir(d):
+                _news_stems_cache.update(os.listdir(d))
+        _video_names_cache = set()
+        for sub in ("角色视频", "游戏视频"):
+            d = os.path.join(_VIDEO_DIR_HINT, sub)
+            if os.path.isdir(d):
+                _video_names_cache.update(os.listdir(d))
+    return _news_stems_cache, _video_names_cache
+
+
+def is_promo_art(tab):
+    """具名 tab 命中宣传类新闻或视频同名 → 判为 promo art 非时装."""
+    news, vids = _load_crossref()
+    for n in news:
+        if PROMO_RE.search(n) and tab in n:
+            return True
+    return any(tab in v for v in vids)
+
 
 def name_prefix(title):
     """Wiki title -> filename prefix. 日式名不加空格 (星见 雅 -> 星见雅)."""
@@ -54,9 +90,10 @@ def classify(grp, tab):
     m = re.fullmatch(r"时装展示(\d+)", tab)
     if m:
         return "fashion", tab
-    if grp in ("媒介物料", "角色展示") and tab not in EXACT_SKIP \
-            and not GENERIC_RE.search(tab) and not re.fullmatch(r"影画展示\d+", tab):
-        return "fashion", tab  # named costume/pose label
+    if grp == "角色展示" and tab not in EXACT_SKIP \
+            and not GENERIC_RE.search(tab) and not re.fullmatch(r"影画展示\d+", tab) \
+            and not is_promo_art(tab):
+        return "fashion", tab  # named costume label
     return None
 
 

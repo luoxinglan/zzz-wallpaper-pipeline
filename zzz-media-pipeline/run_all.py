@@ -43,7 +43,7 @@ LEDGER = os.path.join(STATE, "auto_runs.log")
 REPORT = os.path.join(STATE, "last_run_report.json")
 PY = r"C:\Users\25485\Anaconda3\python.exe"
 PY_UPSCALE = r"C:\Users\25485\Anaconda3\envs\upscale\python.exe"
-UPSCALE = r"E:\Pictures\壁纸\壁纸更新工具\upscale_mindscapes.py"
+UPSCALE = os.path.join(PIPE, "upscale_mindscapes.py")  # 2026-12-09 从 壁纸更新工具 归位管线目录（模型仍留 E:）
 FRESH = os.path.join(STATE, "intl_ch288_fresh.json")
 PENDING = os.path.join(STATE, "intl_ch288_fresh.pending.json")
 
