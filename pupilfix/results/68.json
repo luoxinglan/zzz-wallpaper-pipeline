@@ -1,0 +1,69 @@
+{
+	"nn": "68",
+	"eyes_visible": "true",
+	"ax": 10.03,
+	"ay": 34.16,
+	"bx": 11.98,
+	"by": 47.67,
+	"r_pct": 3.59,
+	"confidence": "v43all_annotation",
+	"notes": "v43all(11-14) 用户13形状标注投影 bg3；8槽frag g_A0..H0+pupulse{a..h}；11comp/3纹理附加",
+	"eyes": [
+		{
+			"tag": "A",
+			"label": "奥菲丝眼1",
+			"cx_pct": 10.03,
+			"cy_pct": 34.16,
+			"r_pct": 2.6
+		},
+		{
+			"tag": "B",
+			"label": "鬼火眼",
+			"cx_pct": 11.98,
+			"cy_pct": 47.67,
+			"r_pct": 1.34
+		},
+		{
+			"tag": "C",
+			"label": "11号眼1",
+			"cx_pct": 24.9,
+			"cy_pct": 40.67,
+			"r_pct": 2.03
+		},
+		{
+			"tag": "D",
+			"label": "11号眼2",
+			"cx_pct": 37.39,
+			"cy_pct": 35.18,
+			"r_pct": 2.31
+		},
+		{
+			"tag": "E",
+			"label": "席德眼1",
+			"cx_pct": 49.61,
+			"cy_pct": 26.31,
+			"r_pct": 1.52
+		},
+		{
+			"tag": "F",
+			"label": "席德眼2",
+			"cx_pct": 54.94,
+			"cy_pct": 27.23,
+			"r_pct": 1.85
+		},
+		{
+			"tag": "G",
+			"label": "安比眼1",
+			"cx_pct": 91.96,
+			"cy_pct": 46.11,
+			"r_pct": 3.59
+		},
+		{
+			"tag": "H",
+			"label": "安比眼2",
+			"cx_pct": 86.92,
+			"cy_pct": 67.57,
+			"r_pct": 3.06
+		}
+	]
+}

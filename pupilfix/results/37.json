@@ -1,13 +1,13 @@
 {
- "nn": 37,
- "eyes_visible": "true",
- "ax": 40.26,
- "ay": 24.63,
- "bx": 40.26,
- "by": 24.63,
- "r_pct": 2.6,
- "color_a": "#F0B838",
- "color_b": "#F0B838",
- "confidence": "high",
- "notes": "v34b 无锚点宽幅重测; v35视觉复核修正; v41c rebake A(-0.2,-2.4) B=single"
+	"nn": 37,
+	"eyes_visible": "true",
+	"ax": 40.97,
+	"ay": 27.0,
+	"bx": 49.21,
+	"by": 22.56,
+	"r_pct": 3.09,
+	"color_a": "#F0B838",
+	"color_b": "#F0B838",
+	"confidence": "high",
+	"notes": "v34b 无锚点宽幅重测; v35视觉复核修正; v41c rebake A(-0.2,-2.4) B=single; v42(11-12) 用户标注投影修复: src=比利·奇德 (1) 双眼; v42(11-12) ; v43all(11-14) bg3标注投影 src=比利·奇德 (1) 2comp left=A"
 }

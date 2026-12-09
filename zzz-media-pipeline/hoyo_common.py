@@ -216,7 +216,8 @@ def iter_posts(S, uid=OFFICIAL_UID, size=20):
             yield it
         if d.get("is_last"):
             return
-        nxt = d.get("offset")
+        # 2026-11 API rename: pagination cursor moved offset -> next_offset
+        nxt = d.get("next_offset") or d.get("offset")
         if not nxt or str(nxt) == str(offset):
             return
         offset = str(nxt)

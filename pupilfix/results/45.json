@@ -1,13 +1,13 @@
 {
- "nn": 45,
- "eyes_visible": "true",
- "ax": 44.3,
- "ay": 26.5,
- "bx": 44.3,
- "by": 26.5,
- "r_pct": 2.59,
- "color_a": "#EB5585",
- "color_b": "#EB5585",
- "confidence": "high",
- "notes": "v34b 无锚点宽幅重测; v35视觉复核修正; v36 bg2色斑定位; v41c rebake A=MISS B=single; v41c rebake A=MISS B=single"
+	"nn": 45,
+	"eyes_visible": "true",
+	"ax": 56.96,
+	"ay": 72.21,
+	"bx": 56.96,
+	"by": 72.21,
+	"r_pct": 4.61,
+	"color_a": "#EB5585",
+	"color_b": "#EB5585",
+	"confidence": "high",
+	"notes": "v34b 无锚点宽幅重测; v35视觉复核修正; v36 bg2色斑定位; v41c rebake A=MISS B=single; v41c rebake A=MISS B=single; v42(11-12) 用户标; v44(11-14) 用户重标重烘焙 src=照 (2) base=bg3 1comp 1comp B=A"
 }

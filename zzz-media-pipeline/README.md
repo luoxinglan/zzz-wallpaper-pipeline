@@ -6,9 +6,11 @@
 
 | 脚本 | 指令 | 说明 |
 |---|---|---|
+| version_check.py | 版本核对（2026-12-05 建；**每周六 02:20 独立自动化**，周四 run_all 不含） | 当前游戏版本（getGameBranches nap_cn）vs state\game_version.json + 版本内容标记（头像包/{v}剧情壁纸，连续缺轮次跟踪）；缺≠失败，连续两轮缺才排查 |
 | wiki_wallpaper_fetch.py | 更新壁纸 | wiki 频道98/99 增量 → staging；之后跑 merge_staging.py |
 | merge_staging.py | （壁纸后置） | 暂存并库：新下载为准、md5 重删回收站、「新换旧」先回收再移入；升级 manifest |
 | intl_check.py | 更新壁纸（intl） | sg ch288 新帖检查 → state/intl_ch288_fresh.json；走 Clash 7897 |
+| intl_fetch.py | 更新壁纸（intl 后置） | 壁纸类帖子（壁纸分享/月历/生日快乐/丽都有丽事）→ hoyo.link→Drive 包+帖子图，md5+aHash 判重直接入库；全成功才升级状态（.done）；非壁纸类跳过。2026-11-12 起「更新壁纸」含 intl 自动抓取 |
 | mindscapes_fill.py | 更新影画 | wiki 频道43 → 意像影画 tab 补缺 → 意向影画\原图\；之后 upscale_mindscapes.py（E盘工具） |
 | wiki_videos.py | 更新视频 | wiki 频道73/72 → 米游社 vod 最高清 → 视频\；entry_map 缓存词条→post_id |
 | news_posters_hires.py | 更新海报 | 官网 ch278/279/280 正文大图 → 新闻海报\；3线程断点，全量回填数小时 |

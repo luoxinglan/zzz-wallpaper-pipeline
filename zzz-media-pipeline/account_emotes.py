@@ -33,6 +33,10 @@ EXCLUDE_SUBSTR = ("二维码",)  # quick junk filter; size filter does the rest
 
 
 def kw_of(subject, kws):
+    if "头像" in subject and "角色头像" not in subject:
+        # 活动帖误命中防护：如「心笺雅赠」…必得游戏内头像（2026-12-05 事故），
+        # 官方头像批次帖标题一律含「版本角色头像」
+        return None
     for kw in kws:
         if kw in subject:
             return kw
@@ -117,19 +121,24 @@ def main():
         content = inner.get("content") or ""
         dest_dir = dest_dir_for(kw)
         n_img = 0
-        if mode == "download":
-            urls = [x.get("url") for x in (it.get("image_list") or []) if x.get("url")]
-            n_img = save_post_images(S, sanitize(subject), urls, dest_dir, mode)
-        # minas pack (priority source)
+        # minas pack (priority source) —— 有包时不存帖图（帖图是公告 banner，
+        # 2026-12-05 用户确认非头像/表情，勿混入）
         mt = MINAS_LINK_RE.search(content)
         mp = MINAS_PWD_RE.search(content)
-        if mt and mp:
+        has_pack = bool(mt and mp)
+        if mode == "download" and not has_pack:
+            urls = [x.get("url") for x in (it.get("image_list") or []) if x.get("url")]
+            n_img = save_post_images(S, sanitize(subject), urls, dest_dir, mode)
+        if has_pack:
             token, pwd = mt.group(1), mp.group(1)
             n_img += save_minas_pack(S, sanitize(subject), token, pwd, dest_dir, mode)
         elif mode == "download":
-            print("  (无 minas 链接)")
-        seen[pid] = {"subject": subject, "kw": kw, "imgs": n_img}
-        save_state(STATE, state)
+            print("  (无 minas 链接，以帖图为源)" if n_img else "  (无 minas 链接)")
+        # 状态只在 download 落盘——dry 运行写 seen 会把帖子永久吞掉
+        # （2026-12-05 事故：3.4 头像帖被 dry 标记 imgs=10 却从未下载）
+        if mode == "download":
+            seen[pid] = {"subject": subject, "kw": kw, "imgs": n_img}
+            save_state(STATE, state)
         n_new_posts += 1
         time.sleep(0.2)
     print(f"新帖 {n_new_posts}（dry 只列出不下载）")

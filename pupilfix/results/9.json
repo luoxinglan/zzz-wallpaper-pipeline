@@ -1,13 +1,13 @@
 {
- "nn": 9,
- "eyes_visible": "true",
- "ax": 70.68,
- "ay": 38.54,
- "bx": 70.68,
- "by": 38.5,
- "r_pct": 0.94,
- "color_a": "#DE3F57",
- "color_b": "#DE3F57",
- "confidence": "high",
- "notes": "冯·莱卡恩 侧脸单眼，B色黑禁用防双倍亮度，色簇检测修正; v36 bg2色斑定位; v41c rebake A(-0.0,0.0) B=single"
+	"nn": 9,
+	"eyes_visible": "true",
+	"ax": 70.78,
+	"ay": 38.49,
+	"bx": 70.78,
+	"by": 38.49,
+	"r_pct": 1.23,
+	"color_a": "#DE3F57",
+	"color_b": "#DE3F57",
+	"confidence": "high",
+	"notes": "冯·莱卡恩 侧脸单眼，B色黑禁用防双倍亮度，色簇检测修正; v36 bg2色斑定位; v41c rebake A(-0.0,0.0) B=single; v43all(11-14) bg3标注投影 src=冯·莱卡恩 (1) 1comp 1comp B=A"
 }

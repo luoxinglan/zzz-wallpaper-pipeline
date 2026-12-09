@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hoyo_common import (ROOT_ZZZ, direct_session, dl, ext_of, fetch_page,
                          fetch_tree, mapdesc_items, sanitize)
 
-FASHION_DIR = os.path.join(ROOT_ZZZ, "绝区零壁纸收录", "New Eridan 时尚")
+FASHION_DIR = os.path.join(ROOT_ZZZ, "绝区零壁纸收录", "时装展示壁纸合集")  # 2026-11-29 拆分: 词条1990镜像留 New Eridan 时尚, 时装系列移此
 UNARC_DIR = os.path.join(ROOT_ZZZ, "未归档影像")
 NOTES_DIR = os.path.join(ROOT_ZZZ, "采访手记")
 

@@ -20,8 +20,12 @@ import concurrent.futures as cf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hoyo_common import (ROOT_ZZZ, ZZZ_CN_APP, direct_session, get_recycle,
                          load_state, save_state, sanitize)
+from library_index import LibraryIndex, md5b
 
 from PIL import Image
+
+# 2026-12-09 用户裁定: 新闻海报是败方——与 收录/主线剧情/联动 重复的图不收,
+# 与新闻海报内已有图重复(官方复用 banner)的也不收(留最早)。md5 库级索引判重。
 
 CHANNELS = {278: "新闻", 279: "公告", 280: "活动"}
 STATE = "news_hires_state.json"
@@ -50,17 +54,17 @@ def list_items(S, chan):
     return out
 
 
-def process(S, recycle, item, chan_id, chan_name, state, mode):
+def process(S, recycle, item, chan_id, chan_name, state, mode, idx=None):
     iid = str(item["iInfoId"])
     if iid in state:
-        return
+        return (0, 0)
     title = item.get("sTitle") or ""
     date = (item.get("dtCreateTime") or "")[:10].replace("-", "")
     stem = f"{date}-{sanitize(title)}" if date else sanitize(title)
     content = item.get("sContent") or ""
     srcs = re.findall(r'<img[^>]+src="([^"]+)"', content)
     dest_dir = os.path.join(ROOT_ZZZ, "新闻海报", chan_name)
-    saved = 0
+    saved = dup_skipped = 0
     for u in srcs:
         try:
             r = S.get(u, timeout=(20, 120))
@@ -71,6 +75,10 @@ def process(S, recycle, item, chan_id, chan_name, state, mode):
             continue
         if w < MIN_W or not (RATIO_LO <= w / h <= RATIO_HI):
             continue
+        # 库级判重（download 才建索引；dry 不构建，只看状态）
+        if idx is not None and idx.find_md5(md5b(r.content)):
+            dup_skipped += 1
+            continue
         ext = "png" if im.format == "PNG" else "jpg"
         saved += 1
         name = f"{stem}.{ext}" if saved == 1 else f"{stem}({saved}).{ext}"
@@ -78,6 +86,7 @@ def process(S, recycle, item, chan_id, chan_name, state, mode):
             dest = os.path.join(dest_dir, name)
             with open(dest, "wb") as f:
                 f.write(r.content)
+            idx.add_file(dest)
             # replace legacy 940x529 banner for the same stem
             for fn in os.listdir(dest_dir):
                 if fn.startswith(stem) and fn != name:
@@ -92,6 +101,7 @@ def process(S, recycle, item, chan_id, chan_name, state, mode):
         with _state_lock:
             state[iid] = {"stem": stem, "n": saved, "ch": str(chan_id)}
             save_state(STATE, state)
+    return (saved, dup_skipped)
 
 
 def main():
@@ -99,7 +109,18 @@ def main():
     S = direct_session()
     recycle = get_recycle()
     state = load_state(STATE, {})
-    todo_all = 0
+    idx = None
+    if mode == "download":
+        # 判重范围: 败方政策的四大类目 (收录/主线剧情/联动/新闻海报自身)
+        idx = LibraryIndex([os.path.join(ROOT_ZZZ, "绝区零壁纸收录"),
+                            os.path.join(ROOT_ZZZ, "主线剧情"),
+                            os.path.join(ROOT_ZZZ, "联动"),
+                            os.path.join(ROOT_ZZZ, "新闻海报")],
+                           cache_name="library_index_posters.json")
+        n_hash, n_gone, dt = idx.refresh()
+        if n_hash or n_gone:
+            print(f"库级索引刷新: 新哈希 {n_hash} 失效 {n_gone} ({dt:.0f}s)")
+    todo_all = saved_all = dup_all = 0
     for chan_id, chan_name in CHANNELS.items():
         items = list_items(S, chan_id)
         pending = [it for it in items if str(it["iInfoId"]) not in state]
@@ -111,13 +132,18 @@ def main():
                 print("  dry:", f"{date}-{sanitize(it.get('sTitle') or '')}")
             continue
         with cf.ThreadPoolExecutor(max_workers=3) as ex:
-            futs = [ex.submit(process, S, recycle, it, chan_id, chan_name, state, mode)
+            futs = [ex.submit(process, S, recycle, it, chan_id, chan_name, state, mode, idx)
                     for it in pending]
             for i, f in enumerate(cf.as_completed(futs), 1):
-                f.result()
+                sv, dp = f.result()
+                saved_all += sv
+                dup_all += dp
                 if i % 25 == 0:
                     print(f"  进度 {i}/{len(pending)}", flush=True)
-    print(f"待处理总计 {todo_all}，{'已全部处理' if mode == 'download' else 'dry 未处理'}")
+    if idx is not None:
+        idx.save()
+    print(f"待处理总计 {todo_all}，{'已全部处理' if mode == 'download' else 'dry 未处理'}"
+          + (f"（存 {saved_all}，判重弃收 {dup_all}）" if mode == "download" else ""))
 
 
 if __name__ == "__main__":

@@ -113,15 +113,32 @@ def fetch_channel(cid):
 
 
 def fetch_entry(page_id):
-    r = S.get(f"{API}/hoyowiki/zzz/wapi/entry_page",
-              params={"app_sn": "zzz_wiki", "entry_page_id": page_id}, timeout=60)
-    j = r.json()
-    assert j.get("retcode") == 0, (page_id, j.get("retcode"), j.get("message"))
-    return j["data"]["page"]
+    """Fetch one entry page; return None if retcode=0 but data.page missing
+    (known wiki quirk, 2026-11-24: crashed build_manifest before)."""
+    for attempt in range(2):
+        r = S.get(f"{API}/hoyowiki/zzz/wapi/entry_page",
+                  params={"app_sn": "zzz_wiki", "entry_page_id": page_id}, timeout=60)
+        j = r.json()
+        assert j.get("retcode") == 0, (page_id, j.get("retcode"), j.get("message"))
+        page = (j.get("data") or {}).get("page")
+        if page:
+            return page
+        time.sleep(1)
+    print(f"  [{page_id}] entry_page retcode=0 但无 data.page，跳过（下轮重试）", flush=True)
+    return None
+
+
+def _cell_text(cell):
+    """Strip HTML tags from a multi_table cell -> plain text (e.g. 角色名)."""
+    return re.sub(r"<[^>]+>", "", cell or "").strip()
 
 
 def parse_entry(page, channel):
-    """Return images [[group, tab, url]], videos [[name, url]] (extras mirror videos)."""
+    """Return images [[group, tab, url]], videos [[name, url]] (extras mirror videos).
+
+    2026-11-24: also parses multi_table components (新模板，如 2327 梦现追影·映像集)：
+    header 含「壁纸」列 -> [[组, tab_name(角色), url]]；header 含「表情包」列 ->
+    [["表情包", 角色名+NN, url]]（落表情包库）；「图标」等其余列不收。"""
     gname = {}
     for tab in page.get("template_layout", {}).get("tab", []):
         for g in tab.get("module_group", []):
@@ -153,6 +170,30 @@ def parse_entry(page, channel):
                         images.append([stem, "", url])
                     else:
                         images.append([grp, tab, url])
+            if comp.get("component_id") == "multi_table":
+                for tb in data.get("tables") or []:
+                    header = [(h or "").strip() for h in tb.get("header") or []]
+                    tab = (tb.get("tab_name") or "").strip()
+                    if "表情包" in header:
+                        ci = header.index("表情包")
+                        for row in tb.get("row") or []:
+                            role = _cell_text(row[0])
+                            n = 0
+                            for u in re.findall(r'data-image-url="([^"]+)"', row[ci]):
+                                u = u.split("?x-oss-process")[0]
+                                if u:
+                                    n += 1
+                                    images.append(["表情包", f"{role}{n:02d}", u])
+                        continue
+                    if "壁纸" in header and grp:
+                        ci = header.index("壁纸")
+                        for row in tb.get("row") or []:
+                            role = tab or _cell_text(row[0])
+                            for u in re.findall(r'data-image-url="([^"]+)"', row[ci]):
+                                u = u.split("?x-oss-process")[0]
+                                if u:
+                                    images.append([grp, role, u])
+                continue
             rt = data.get("rich_text") or ""
             for vm in re.finditer(r'data-video-url="([^"]+)"', rt):
                 url = vm.group(1).split("?x-oss-process")[0]
@@ -179,6 +220,8 @@ def build_manifest():
         print(f"channel {cid} {channel}: {len(items)} entries", flush=True)
         for pid, title in items:
             page = fetch_entry(pid)
+            if page is None:
+                continue
             images, videos = parse_entry(page, channel)
             entries.append({"channel": channel, "id": pid, "title": title,
                             "wiki_name": title, "folder": title,
@@ -217,6 +260,8 @@ def diff(new_entries, old_entries):
 
 def relpath_for(entry, kind, names, url):
     folder = sanitize(convert_numerals(entry["folder"]))
+    if kind == "img" and names[0] == "表情包":
+        return os.path.join("表情包", f"{folder}-{names[1]}.{ext_of(url)}")
     if entry["channel"] == "好感壁纸":
         sub = os.path.join("绝区零壁纸收录", "好感壁纸", folder)
         if kind == "vid":
