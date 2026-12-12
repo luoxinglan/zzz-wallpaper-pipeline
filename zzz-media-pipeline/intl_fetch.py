@@ -2,18 +2,20 @@
 """intl (sg ch288) wallpaper-post auto fetch (built 2026-11-12).
 
 Fetches wallpaper-related intl posts left by intl_check.py and lands files
-directly into the E:\\Pictures library. Scope (wallpaper pipeline only),
-2026-11-29 起一律落 E:\\Pictures\\壁纸\\绝区零\\国际服壁纸\\:
-  壁纸分享 | X主题壁纸   -> 主题壁纸-{X}-[子目录-]原文件名
-  丽都有丽事|...          -> intl丽都有丽事-{...}-NN
+directly into the E:\\Pictures library. Scope (wallpaper pipeline only):
+  壁纸分享 | X主题壁纸   -> 绝区零\\主题壁纸\\ 主题壁纸-{X}-[子目录-]原文件名
+    (2026-12-12 用户规则: 主题壁纸\\ = 网盘(Drive/minas)专存目录, 包文件
+     全量收入不判重——双分辨率都留、与库内任何来源不互斥、同名异内容 -N 共存;
+     帖子 fastcdn 压缩预览图非网盘物, 仍按判重弃收)
+  丽都有丽事|...          -> 国际服壁纸\\ intl丽都有丽事-{...}-NN
   月历/生日贺图帖不收 (2026-12-09 用户规则: 两者均以国服版本为唯一)
   other intl posts (活动说明/频段/机制/时装/未归档影像/头像...) -> skipped,
   they belong to other pipelines and are mirrored on the CN wiki.
 
-Dedupe: md5 + aHash(hamming<=6) against the destination category folder and
-everything downloaded this run (fastcdn post images are recompressed -> need
-aHash, 2026-10-28 Roxie lesson). Duplicates are discarded, never overwritten;
-no file in the library is ever deleted or replaced by this script.
+Dedupe: md5 + aHash(hamming<=6) against the intl corpus (国际服壁纸+主题壁纸)
+and everything downloaded this run — EXCEPT 主题壁纸 Drive 包文件, which are
+collected in full with no dedup (2026-12-12 用户规则). Post preview images
+still dedupe (2026-10-28 Roxie lesson). No library file is ever deleted.
 
 State: reads state\\intl_ch288_fresh.json (falls back to .pending.json).
 On full success merges post ids into tmp_gdrive all_posts.json and renames
@@ -21,7 +23,10 @@ the state file to .done. ANY failure -> exit 2, no promotion (next run retries;
 intl_check re-collects unpromoted posts automatically).
 
 All traffic via Clash 127.0.0.1:7897 (sg-public / hoyo.link / Drive are overseas).
-Usage: python intl_fetch.py dry|download
+Usage: python intl_fetch.py dry|download|refill
+  refill = 对 all_posts.json 里全部「壁纸分享」帖重列 Drive 包, 按原文件名补齐
+  主题壁纸\\ 缺失文件(两套命名[原始/编号偏移]任一存在即跳过, 不判重)——
+  修复历史上被误判重弃收的包文件; 不动帖子图、不升级状态。
 """
 import hashlib
 import json
@@ -108,6 +113,25 @@ def hamming(a, b):
     return sum(x != y for x, y in zip(a, b))
 
 
+class FullDir:
+    """Writer for full-collect categories (no per-run dedup index needed)."""
+
+    def __init__(self, catdir):
+        self.dir = os.path.join(WP, catdir)
+
+    def add_bytes(self, data, base):
+        os.makedirs(self.dir, exist_ok=True)
+        stem, ext = os.path.splitext(base)
+        cand = os.path.join(self.dir, base)
+        i = 2
+        while os.path.exists(cand):
+            cand = os.path.join(self.dir, f"{stem}-{i}{ext}")
+            i += 1
+        with open(cand, "wb") as f:
+            f.write(data)
+        return cand
+
+
 def dest_for(title):
     """2026-11-29 用户规则: intl 内容非 wiki 来源, 一律落 绝区零[国际服壁纸];
     文件名前缀保留原系列名以维持命名规律."""
@@ -117,7 +141,8 @@ def dest_for(title):
         return ("国际服壁纸", f"月历-{m.group(1)}年{m.group(2)}月-intl-")
     m = re.search(r"壁纸分享\s*\|\s*(.+?)主题壁纸", t)
     if m:
-        return ("国际服壁纸", f"主题壁纸-{sanitize(m.group(1))}-")
+        # 2026-12-12 用户规则: 主题壁纸\ = 网盘(Drive)专存目录, 全量收入不判重
+        return ("主题壁纸", f"主题壁纸-{sanitize(m.group(1))}-")
     m = re.search(r"生日快乐(.+?)丨(.+)", t)
     if m:
         return ("国际服壁纸", f"intl生日-{sanitize(m.group(1))}-{sanitize(m.group(2))}-")
@@ -280,30 +305,49 @@ def main():
         print(msg, flush=True)
         logf.write(msg + "\n")
 
-    src = FRESH if os.path.exists(FRESH) else (PENDING if os.path.exists(PENDING) else None)
-    if not src:
-        log("无 intl 待处理状态文件，结束。")
-        logf.close()
-        return
-    posts = json.load(open(src, encoding="utf-8"))
-    hits = [p for p in posts if any(k in (p.get("sTitle") or "") for k in FETCH_KEYS)]
-    skipped = [p for p in posts if not any(k in (p.get("sTitle") or "") for k in FETCH_KEYS)]
-    log(f"== run {time.strftime('%Y-%m-%d %H:%M:%S')} mode={mode} 帖子{len(posts)} "
-        f"壁纸类{len(hits)} 跳过{len(skipped)}")
+    if mode == "refill":
+        # 全量收入补齐: 遍历 all_posts.json 全部「壁纸分享」帖, 按原文件名补缺 主题壁纸\
+        allp = json.load(open(ALL_POSTS, encoding="utf-8"))
+        posts, hits, skipped = [], [], []
+        for p in allp:
+            t = (p.get("sTitle") or "").strip()
+            if "壁纸分享" in t:
+                q = {"iInfoId": p["iInfoId"], "sTitle": t}
+                posts.append(q)
+                hits.append(q)
+        log(f"== refill {time.strftime('%Y-%m-%d %H:%M:%S')} 壁纸分享帖 {len(hits)}")
+    else:
+        src = FRESH if os.path.exists(FRESH) else (PENDING if os.path.exists(PENDING) else None)
+        if not src:
+            log("无 intl 待处理状态文件，结束。")
+            logf.close()
+            return
+        posts = json.load(open(src, encoding="utf-8"))
+        hits = [p for p in posts if any(k in (p.get("sTitle") or "") for k in FETCH_KEYS)]
+        skipped = [p for p in posts if not any(k in (p.get("sTitle") or "") for k in FETCH_KEYS)]
+        log(f"== run {time.strftime('%Y-%m-%d %H:%M:%S')} mode={mode} 帖子{len(posts)} "
+            f"壁纸类{len(hits)} 跳过{len(skipped)}")
 
     cats = {}
     run_m5 = set()
     new = dup = fail = 0
+    exists_skip = 0
 
-    idx = LibraryIndex(INTL_ROOTS, cache_name="library_index_intl.json")
-    asc = AHashScope("intl", INTL_ROOTS)
-    if mode == "download":
-        n_hash, n_gone, dt = idx.refresh()
-        if n_hash or n_gone:
-            log(f"intl 索引刷新: 新哈希 {n_hash} 失效 {n_gone} ({dt:.0f}s)")
-        asc.ensure()  # 惰性：首次建 主题壁纸 分区索引较慢，之后秒级
+    FULL_COLLECT = {"主题壁纸"}  # 2026-12-12 用户规则: 网盘专存目录, 包文件全量收入不判重
+
+    if mode == "refill":
+        # refill 只按文件名补缺, 不查也不建判重索引(新增文件由下次 download 的刷新纳新)
+        idx = asc = None
     else:
-        asc.ensure(build=False)  # dry 只用现有缓存，不现场解码
+        idx = LibraryIndex(INTL_ROOTS, cache_name="library_index_intl.json")
+        asc = AHashScope("intl", INTL_ROOTS)
+        if mode == "download":
+            n_hash, n_gone, dt = idx.refresh()
+            if n_hash or n_gone:
+                log(f"intl 索引刷新: 新哈希 {n_hash} 失效 {n_gone} ({dt:.0f}s)")
+            asc.ensure()  # 惰性：首次建 主题壁纸 分区索引较慢，之后秒级
+        else:
+            asc.ensure(build=False)  # dry 只用现有缓存，不现场解码
 
     def handle_bytes(data, cat, base):
         """Returns 'new' | 'dup' | 'fail-reason'."""
@@ -325,6 +369,34 @@ def main():
         log(f"  + {cat}\\{base}")
         return "new"
 
+    def add_full(data, cat, base, alt_base=None):
+        """全量收入(主题壁纸 网盘专存目录): 不判重; 两套命名任一已存在即跳过
+        (refill 用 alt_base 兼容编号偏移命名), 同名异内容 -N 后缀共存."""
+        nonlocal new, exists_skip
+        d = os.path.join(WP, cat)
+        cand = os.path.join(d, base)
+        hit = base
+        if not os.path.exists(cand) and alt_base and alt_base != base:
+            cand = os.path.join(d, alt_base)
+            hit = alt_base
+        if os.path.exists(cand):
+            try:
+                same = md5f(cand) == md5b(data)
+            except OSError:
+                same = False
+            if same:
+                exists_skip += 1
+                log(f"  · 已存在 {cat}\\{hit}")
+                return "exists"
+        cand = cats[cat].add_bytes(data, base)
+        run_m5.add(md5b(data))
+        if idx is not None:
+            idx.add_file(cand)
+            asc.note_add(cand)
+        new += 1
+        log(f"  + 全量收入 {cat}\\{base}")
+        return "new"
+
     resolved = json.load(open(RESOLVED, encoding="utf-8")) if os.path.exists(RESOLVED) else {}
     resolved_dirty = False
     for i, p in enumerate(hits):
@@ -343,11 +415,12 @@ def main():
             continue
         hl, imgs = det
         if cat not in cats:
-            cats[cat] = CatCache(cat)
+            cats[cat] = FullDir(cat) if cat in FULL_COLLECT else CatCache(cat)
         # 1) Drive pack first (original quality; post inline images dedupe against it)
         # 包内裸数字文件名(1.jpg/2.jpg)补零并接在帖子图编号之后，与帖子图 {n:02d} 连成同一序列
-        # (2026-12-09: 修月历包 intl-1/-2 与帖子图 intl-01 混排)
-        pack_off = len(imgs)
+        # (2026-12-09: 修月历包 intl-1/-2 与帖子图 intl-01 混排; refill 不重编号——
+        #  12-09 前入库的老包用的是原始名，补缺必须对得上)
+        pack_off = 0 if mode == "refill" else len(imgs)
         for link in hl:
             v = resolve_link(link, resolved)
             if link in resolved and resolved[link] is v:
@@ -370,9 +443,14 @@ def main():
                     sub = subpath.rsplit("/", 1)[0] if "/" in subpath else ""
                     pre2 = prefix + (sanitize(sub.split("/")[-1]) + "-" if sub else "")
                     stem, _, ext2 = name.rpartition(".")
+                    alt = None
                     if stem.isdigit():
+                        raw_name = name
                         name = f"{int(stem) + pack_off:02d}.{ext2}"
-                    if mode != "download":
+                        # refill 时老包是原始名、新包是编号偏移名: 两套都查
+                        if mode == "refill" and cat in FULL_COLLECT and name != raw_name:
+                            alt = pre2 + f"{int(stem) + len(imgs):02d}.{ext2}"
+                    if mode == "dry":
                         log(f"  (dry) 将下载 {pre2}{name}")
                         continue
                     data = drive_download(fid)
@@ -380,9 +458,12 @@ def main():
                         log(f"  下载失败 {pre2}{name}")
                         fail += 1
                         continue
-                    handle_bytes(data, cat, pre2 + name)
+                    if cat in FULL_COLLECT:
+                        add_full(data, cat, pre2 + name, alt_base=alt)
+                    else:
+                        handle_bytes(data, cat, pre2 + name)
             elif v["kind"] == "file":
-                if mode != "download":
+                if mode == "dry":
                     log(f"  (dry) 将下载 Drive 单文件 {v['id']}")
                     continue
                 data = drive_download(v["id"])
@@ -390,18 +471,23 @@ def main():
                     log("  Drive 单文件下载失败")
                     fail += 1
                     continue
-                handle_bytes(data, cat, prefix + "单文件")
+                if cat in FULL_COLLECT:
+                    add_full(data, cat, prefix + "单文件")
+                else:
+                    handle_bytes(data, cat, prefix + "单文件")
             else:
                 log(f"  短链未解析到 Drive: {link} -> {v.get('kind')}")
                 fail += 1
-        # 2) post inline images
+        # 2) post inline images (refill 不动帖子图——只补网盘包)
+        if mode == "refill":
+            continue
         n = 0
         for u in imgs:
             n += 1
             extm = re.search(r"\.(jpe?g|png|webp|gif)$", u)
             ext = extm.group(1).replace("jpeg", "jpg") if extm else "jpg"
             base = f"{prefix}{n:02d}.{ext}"
-            if mode != "download":
+            if mode == "dry":
                 log(f"  (dry) 将下载帖子图 {base}")
                 continue
             try:
@@ -416,15 +502,26 @@ def main():
                 fail += 1
         time.sleep(0.3)
 
-    idx.save()
-    asc.save()
+    if idx is not None:
+        idx.save()
+        asc.save()
 
     if resolved_dirty:
         json.dump(resolved, open(RESOLVED, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
-    log(json.dumps({"mode": mode, "new": new, "dup": dup, "fail": fail,
+    log(json.dumps({"mode": mode, "new": new, "exists_skip": exists_skip,
+                    "dup": dup, "fail": fail,
                     "skipped": [f"{p['iInfoId']} {p.get('sTitle', '').strip()}" for p in skipped]},
                    ensure_ascii=False))
+
+    if mode == "refill":
+        if fail:
+            log(f"refill 存在 {fail} 个失败。")
+            logf.close()
+            sys.exit(2)
+        log("refill 完成（不动帖子图、不升级状态）。")
+        logf.close()
+        return
 
     if mode != "download":
         log("dry 模式结束，未下载。")
